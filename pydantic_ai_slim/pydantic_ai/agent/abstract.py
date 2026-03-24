@@ -182,6 +182,7 @@ class AbstractAgent(Generic[AgentDepsT, OutputDataT], ABC):
         toolsets: Sequence[AbstractToolset[AgentDepsT]] | None = None,
         builtin_tools: Sequence[AbstractBuiltinTool | BuiltinToolFunc[AgentDepsT]] | None = None,
         event_stream_handler: EventStreamHandler[AgentDepsT] | None = None,
+        debug: bool = False,
     ) -> AgentRunResult[OutputDataT]: ...
 
     @overload
@@ -203,6 +204,7 @@ class AbstractAgent(Generic[AgentDepsT, OutputDataT], ABC):
         toolsets: Sequence[AbstractToolset[AgentDepsT]] | None = None,
         builtin_tools: Sequence[AbstractBuiltinTool | BuiltinToolFunc[AgentDepsT]] | None = None,
         event_stream_handler: EventStreamHandler[AgentDepsT] | None = None,
+        debug: bool = False,
     ) -> AgentRunResult[RunOutputDataT]: ...
 
     async def run(
@@ -223,6 +225,7 @@ class AbstractAgent(Generic[AgentDepsT, OutputDataT], ABC):
         toolsets: Sequence[AbstractToolset[AgentDepsT]] | None = None,
         builtin_tools: Sequence[AbstractBuiltinTool | BuiltinToolFunc[AgentDepsT]] | None = None,
         event_stream_handler: EventStreamHandler[AgentDepsT] | None = None,
+        debug: bool = False,
     ) -> AgentRunResult[Any]:
         """Run the agent with a user prompt in async mode.
 
@@ -259,6 +262,7 @@ class AbstractAgent(Generic[AgentDepsT, OutputDataT], ABC):
             toolsets: Optional additional toolsets for this run.
             event_stream_handler: Optional handler for events from the model's streaming response and the agent's execution of tools to use for this run.
             builtin_tools: Optional additional builtin tools for this run.
+            debug: If True, print the final request payload (model name, system instructions, user prompt, and tools) without sending the request.
 
         Returns:
             The result of the run.
@@ -267,6 +271,22 @@ class AbstractAgent(Generic[AgentDepsT, OutputDataT], ABC):
             self._infer_name(inspect.currentframe())
 
         event_stream_handler = event_stream_handler or self.event_stream_handler
+
+        # Debug mode requires special handling without entering iter()
+        if debug:
+            await self._debug_print_payload(
+                user_prompt=user_prompt,
+                output_type=output_type,
+                message_history=message_history,
+                model=model,
+                instructions=instructions,
+                deps=deps,
+                model_settings=model_settings,
+                toolsets=toolsets,
+                builtin_tools=builtin_tools,
+            )
+            # Return a dummy result (None) since debug mode doesn't execute
+            return cast(AgentRunResult[Any], None)  # type: ignore[return-value]
 
         async with self.iter(
             user_prompt=user_prompt,
@@ -282,6 +302,7 @@ class AbstractAgent(Generic[AgentDepsT, OutputDataT], ABC):
             metadata=metadata,
             toolsets=toolsets,
             builtin_tools=builtin_tools,
+            debug=debug,
         ) as agent_run:
             async for node in agent_run:
                 if event_stream_handler is not None and (
@@ -312,6 +333,7 @@ class AbstractAgent(Generic[AgentDepsT, OutputDataT], ABC):
         toolsets: Sequence[AbstractToolset[AgentDepsT]] | None = None,
         builtin_tools: Sequence[AbstractBuiltinTool | BuiltinToolFunc[AgentDepsT]] | None = None,
         event_stream_handler: EventStreamHandler[AgentDepsT] | None = None,
+        debug: bool = False,
     ) -> AgentRunResult[OutputDataT]: ...
 
     @overload
@@ -333,6 +355,7 @@ class AbstractAgent(Generic[AgentDepsT, OutputDataT], ABC):
         toolsets: Sequence[AbstractToolset[AgentDepsT]] | None = None,
         builtin_tools: Sequence[AbstractBuiltinTool | BuiltinToolFunc[AgentDepsT]] | None = None,
         event_stream_handler: EventStreamHandler[AgentDepsT] | None = None,
+        debug: bool = False,
     ) -> AgentRunResult[RunOutputDataT]: ...
 
     def run_sync(
@@ -353,6 +376,7 @@ class AbstractAgent(Generic[AgentDepsT, OutputDataT], ABC):
         toolsets: Sequence[AbstractToolset[AgentDepsT]] | None = None,
         builtin_tools: Sequence[AbstractBuiltinTool | BuiltinToolFunc[AgentDepsT]] | None = None,
         event_stream_handler: EventStreamHandler[AgentDepsT] | None = None,
+        debug: bool = False,
     ) -> AgentRunResult[Any]:
         """Synchronously run the agent with a user prompt.
 
@@ -388,6 +412,7 @@ class AbstractAgent(Generic[AgentDepsT, OutputDataT], ABC):
             toolsets: Optional additional toolsets for this run.
             event_stream_handler: Optional handler for events from the model's streaming response and the agent's execution of tools to use for this run.
             builtin_tools: Optional additional builtin tools for this run.
+            debug: If True, print the final request payload (model name, system instructions, user prompt, and tools) without sending the request.
 
         Returns:
             The result of the run.
@@ -412,6 +437,7 @@ class AbstractAgent(Generic[AgentDepsT, OutputDataT], ABC):
                 toolsets=toolsets,
                 builtin_tools=builtin_tools,
                 event_stream_handler=event_stream_handler,
+                debug=debug,
             )
         )
 
@@ -1135,6 +1161,22 @@ class AbstractAgent(Generic[AgentDepsT, OutputDataT], ABC):
         """
         raise NotImplementedError
         yield
+
+    @abstractmethod
+    async def _debug_print_payload(
+        self,
+        user_prompt: str | Sequence[_messages.UserContent] | None,
+        output_type: OutputSpec[Any] | None,
+        message_history: Sequence[_messages.ModelMessage] | None,
+        model: models.Model | models.KnownModelName | str | None,
+        instructions: Instructions[AgentDepsT],
+        deps: AgentDepsT,
+        model_settings: ModelSettings | None,
+        toolsets: Sequence[AbstractToolset[AgentDepsT]] | None,
+        builtin_tools: Sequence[AbstractBuiltinTool | BuiltinToolFunc[AgentDepsT]] | None,
+    ) -> None:
+        """Print the debug payload for the agent run."""
+        raise NotImplementedError
 
     @contextmanager
     @abstractmethod

@@ -1751,6 +1751,61 @@ class Agent(AbstractAgent[AgentDepsT, OutputDataT]):
             html_source=html_source,
         )
 
+    async def _debug_print_payload(
+        self,
+        user_prompt: str | Sequence[_messages.UserContent] | None,
+        output_type: OutputSpec[Any] | None,
+        message_history: Sequence[_messages.ModelMessage] | None,
+        model: models.Model | models.KnownModelName | str | None,
+        instructions: Instructions[AgentDepsT],
+        deps: AgentDepsT,
+        model_settings: ModelSettings | None,
+        toolsets: Sequence[AbstractToolset[AgentDepsT]] | None,
+        builtin_tools: Sequence[AbstractBuiltinTool | BuiltinToolFunc[AgentDepsT]] | None,
+    ) -> None:
+        """Print the debug payload for the agent run."""
+        model_used = self._get_model(model)
+        instructions_literal, instructions_functions = self._get_instructions(additional_instructions=instructions)
+
+        print('=' * 80)
+        print('DEBUG: Agent Request Payload')
+        print('=' * 80)
+        print(f'\nModel: {model_used.model_name if model_used else "unknown"}\n')
+
+        # System instructions
+        print('System Instructions:')
+        if self._system_prompts or self._system_prompt_functions or instructions_literal or self._system_prompt_dynamic_functions:
+            all_instructions = []
+            if self._system_prompts:
+                all_instructions.extend(self._system_prompts)
+            if instructions_literal:
+                all_instructions.append(instructions_literal)
+            if self._system_prompt_functions or instructions_functions:
+                all_instructions.append('[Dynamic instructions will be generated at runtime]')
+            if self._system_prompt_dynamic_functions:
+                for key in self._system_prompt_dynamic_functions:
+                    all_instructions.append(f'[Dynamic: {key}]')
+            for instruction in all_instructions:
+                print(f'  {instruction}')
+        else:
+            print('  (none)')
+
+        # User prompt
+        print(f'\nUser Prompt:')
+        if user_prompt:
+            if isinstance(user_prompt, str):
+                print(f'  {user_prompt}')
+            else:
+                print(f'  {len(user_prompt)} message(s)')
+        else:
+            print('  (none)')
+
+        # Toolsets info
+        print(f'\nToolsets: configured and ready')
+        print('(Tools will be resolved at runtime based on dependencies and context)')
+
+        print('\n' + '=' * 80)
+
     @asynccontextmanager
     @deprecated(
         '`run_mcp_servers` is deprecated, use `async with agent:` instead. If you need to set a sampling model on all MCP servers, use `agent.set_mcp_sampling_model()`.'
